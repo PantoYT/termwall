@@ -395,6 +395,22 @@ commands on or define blocks. Each command: `cmd /C` or `sh -c` in termwall.toml
 10 s at most (the whole process tree is killed), 40 lines. `termwall share` doesn't send them.
 The Python server (Linux, 2.4) doesn't know `custom` and shows `fetch`.
 
+## 3.1.1: logon, updates, signing
+
+Starting at logon is `src/autostart.rs` for the server and the host: a Task Scheduler task with a
+logon trigger for the user's own SID, registered through COM. A user without administrator rights
+may register that one and no other (MS-TSCH 3.2.5.1.1); a trigger that names nobody is refused.
+Measured on one PC on 2026-12-02: desktop 15:28:54, other programs' logon tasks 15:29:08, termwall from
+the Run key 15:30:12. The Run entry is the fallback, never next to the task. Task names are shared by
+all users, so the SID is in them. `plan()` decides what an update does with what it finds. The
+installer hands everything after copying to `termwall --after-install`.
+
+`src/updates.rs` is `auto_update`. The installer it starts survives the server it closes, also when
+the server was started by the Task Scheduler (tried on 2026-12-02: a detached child outlives the
+task's process).
+
+Signing: docs/signing.md.
+
 ## Phase 3: Linux host
 
 `gtk4` + `webkit6` + `gtk4-layer-shell`, the same as `linux/termwall-layer.py` with the same

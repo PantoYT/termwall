@@ -18,7 +18,7 @@ pub const SECTIONS: [&str; 15] = [
     "status", "sound",
 ];
 pub const FONTS: [&str; 6] = ["cascadia", "jetbrains", "fira", "iosevka", "consolas", "system"];
-pub const EFFECTS: [&str; 7] = ["crt", "glow", "flicker", "roll", "chroma", "curve", "noise"];
+pub const EFFECTS: [&str; 8] = ["crt", "glow", "flicker", "roll", "chroma", "curve", "noise", "aero"];
 /// What layout = "custom" is built from (your own [block.NAME] come on top).
 pub const BLOCKS: [&str; 14] = [
     "prompt", "logo", "info", "clock", "music", "sound", "swatches", "cpu", "cores", "gpu", "memory", "disks", "network", "procs",
@@ -143,6 +143,9 @@ fn check_blocks(v: &Value) -> Option<Value> {
 pub struct Setting {
     pub key: &'static str,
     pub check: Check,
+    /// about the program, not the look: only termwall.toml's main table sets it, never a
+    /// switcher's theme.json or a [screen.N]
+    pub file_only: bool,
 }
 
 pub fn spec() -> &'static [Setting] {
@@ -150,7 +153,7 @@ pub fn spec() -> &'static [Setting] {
     SPEC.get_or_init(|| {
         let mut themes = vec!["auto", "logo", "distro"];
         themes.extend(theme::theme_names());
-        let s = |key, check| Setting { key, check };
+        let s = |key, check| Setting { key, check, file_only: false };
         vec![
             s("layout", Check::Choice(LAYOUTS.to_vec())),
             s("bars", Check::Choice(vec!["blocks", "shade", "dots", "line"])),
@@ -174,6 +177,7 @@ pub fn spec() -> &'static [Setting] {
             s("visualizer", Check::Choice(vec!["off", "bars", "pulse", "both"])),
             s("sound_bars", Check::Int(4, 32)),
             s("blocks", Check::Blocks),
+            Setting { file_only: true, ..s("auto_update", Check::Choice(vec!["off", "notify", "on"])) },
         ]
     })
 }
@@ -189,7 +193,8 @@ pub fn style_defaults() -> Map {
         "scale": 1.0, "effects": [], "logo": "auto", "prompt_color": "text",
         "logo_width": 40, "logo_chars": "blocks", "logo_colors": "auto",
         "visualizer": "off", "sound_bars": 16,
-        "blocks": [["logo", "info", "clock"], ["cpu", "gpu", "memory"], ["disks", "network", "procs"]]
+        "blocks": [["logo", "info", "clock"], ["cpu", "gpu", "memory"], ["disks", "network", "procs"]],
+        "auto_update": "off"
     });
     v.as_object().cloned().unwrap_or_default()
 }
@@ -212,13 +217,20 @@ pub fn clean_style(raw: Option<&Value>) -> Map {
     out
 }
 
+/// The same for what only changes the look: a switcher's "style" and the [screen.N] tables.
+pub fn clean_look(raw: Option<&Value>) -> Map {
+    let mut out = clean_style(raw);
+    out.retain(|k, _| setting(k).is_some_and(|s| !s.file_only));
+    out
+}
+
 /// [screen.N] tables of termwall.toml, each cleaned like the main settings.
 pub fn screen_tables(own: Option<&Map>) -> HashMap<String, Map> {
     let mut out = HashMap::new();
     if let Some(screens) = own.and_then(|o| o.get("screen")).and_then(Value::as_object) {
         for (n, t) in screens {
             if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) && t.is_object() {
-                out.insert(n.clone(), clean_style(Some(t)));
+                out.insert(n.clone(), clean_look(Some(t)));
             }
         }
     }
@@ -263,7 +275,7 @@ impl Layers {
         }
         Layers {
             file: clean_style(own.clone().map(Value::Object).as_ref()),
-            livery: clean_style(themed.as_ref().and_then(|t| t.get("style"))),
+            livery: clean_look(themed.as_ref().and_then(|t| t.get("style"))),
             screens: screen_tables(own.as_ref()),
         }
     }
@@ -364,7 +376,8 @@ custom = your own grid of blocks (blocks below)"
             "A built-in palette. auto = follow livery (or another switcher) if it runs, else the\n\
 logo's colors, else mint. logo = always the logo's colors: a picture's own (logo =\n\
 \"image\") or the shown distro's (logo = \"arch\" on Windows gives Arch's); distro is\n\
-the same. Any theme but auto wins over livery; \"colors\" below wins over this.\n\
+the same. vista also brings its glass (effects \"aero\") and, with logo = \"auto\", its logo.\n\
+Any theme but auto wins over livery; \"colors\" below wins over this.\n\
 termwall themes shows them"
         }
         "colors" => "Your own palette: six #rrggbb colors. Wins over \"theme\" and over livery.",
@@ -380,7 +393,8 @@ termwall themes shows them"
             "Any mix, e.g. [\"crt\", \"glow\"]; [] = none.\n\
 crt = scanlines and a dark vignette, glow = soft light around text, flicker = a faint\n\
 unsteady brightness, roll = a slow band rolling down the screen, chroma = red/cyan\n\
-color fringes, curve = rounded tube corners, noise = film grain"
+color fringes, curve = rounded tube corners, noise = film grain, aero = windows with\n\
+glass frames over ribbons of light (made for theme = \"vista\", which brings it)"
         }
         "logo" => {
             "The logo. auto = your OS; or any of fastfetch's logos whatever the OS (macOS, ChromeOS,\n\
@@ -415,6 +429,13 @@ a rainbow); pulse = the logo beats with the bass (layout logo); both = the two"
 [[\"logo\", \"info\", \"clock\"], [\"cpu:2\", \"memory\"], [\"procs\"]] (\"cpu:2\" is twice as wide).\n\
 A row of only clock, logo, info, music, sound, swatches or prompt is as tall as it needs; the\n\
 other rows share the rest. Your own blocks: [block.NAME] tables at the end of this file"
+        }
+        "auto_update" => {
+            "New versions. off = GitHub is asked only when you run termwall update or termwall\n\
+version; notify = asked once a day, the status line says when one is out; on = and it\n\
+installs itself, never while something is fullscreen (the installer's copy only: not a git\n\
+clone or a package manager's). on trusts the GitHub account termwall is released from:\n\
+the checksum it verifies comes from the same place as the file"
         }
         "font" => {
             "The font. cascadia comes with Windows 11; jetbrains, fira and iosevka come with termwall;\n\
@@ -716,8 +737,12 @@ pub fn check_config(path: &Path) -> Vec<String> {
         }
     }
     for (k, v) in items {
-        let k = if k.starts_with("screen.") { k.rsplit('.').next().unwrap_or("").to_string() } else { k };
+        let in_screen = k.starts_with("screen.");
+        let k = if in_screen { k.rsplit('.').next().unwrap_or("").to_string() } else { k };
         match setting(&k) {
+            Some(s) if in_screen && s.file_only => {
+                problems.push(format!("{k}: only at the top of the file, not in a [screen.N] (ignored)"))
+            }
             None => problems.push(format!("{k}: unknown setting (ignored)")),
             Some(s) => match s.check.check(&v) {
                 None => {
@@ -750,6 +775,9 @@ pub fn write_value(path: &Path, screen: Option<&str>, key: &str, value: Option<V
         && (n.is_empty() || !n.chars().all(|c| c.is_ascii_digit()))
     {
         return Err(format!("screen {n}: has to be a number"));
+    }
+    if screen.is_some() && s.file_only {
+        return Err(format!("{key} is for the whole program, not for one screen"));
     }
     let path = ensure_config(path).map_err(|e| e.to_string())?;
     let (raw, err) = load_config(&path);
@@ -847,7 +875,7 @@ pub fn set_style(key: &str, value: &str, path: &Path) -> Result<Map, String> {
 /// Settings a switcher's theme.json "style" sets differently from termwall.toml: those win.
 pub fn theme_overrides(style_path: &Path, theme_path: &Path) -> Map {
     let themed = read_json(theme_path);
-    let sw = clean_style(themed.as_ref().and_then(|t| t.get("style")));
+    let sw = clean_look(themed.as_ref().and_then(|t| t.get("style")));
     let mut own = style_defaults();
     own.extend(clean_style(load_config(style_path).0.map(Value::Object).as_ref()));
     sw.into_iter().filter(|(k, v)| own.get(k) != Some(v)).collect()

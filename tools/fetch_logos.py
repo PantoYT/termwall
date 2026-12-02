@@ -59,8 +59,13 @@ FEATURED = {
 RESERVED = {"auto", "windows", "tux", "none", "custom", "image"}
 # fastfetch's first name isn't the one people would type
 PREFERRED = {"chrom": "chromeos"}
-# names fastfetch doesn't have: Vista and XP had the same waving flag as 7
-EXTRA_ALIASES = {"windows-vista": "windows-7", "windows-xp": "windows-7"}
+# names fastfetch doesn't have: XP had the same waving flag as 7
+EXTRA_ALIASES = {"windows-xp": "windows-7"}
+# the flag Vista and 7 share: fastfetch has it as Windows 7's. New id -> (that logo, its colors for
+# $1, $2..., the palette's two, names)
+SAME_AS = {
+    "windows-vista": ("windows-7", ["#f4592b", "#8ccb3f", "#2f9df4", "#ffc52b"], ["#2f9df4", "#8ccb3f"], ["Windows Vista"]),
+}
 
 # fastfetch's named colors on termwall's dark background (black would vanish: a dark grey)
 ANSI = {
@@ -154,6 +159,9 @@ def main() -> int:
                 aliases.setdefault(s, key)
     for name, key in EXTRA_ALIASES.items():
         aliases.setdefault(name, key)
+
+    for key, (same, cols, pair, own_names) in SAME_AS.items():
+        logos[key], own[key], colors[key], names[key] = logos[same], cols, pair, own_names
 
     order = list(FEATURED) + sorted(k for k in logos if k not in FEATURED)
     logos = {k: logos[k] for k in order}

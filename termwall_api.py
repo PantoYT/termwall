@@ -81,7 +81,7 @@ LAYOUTS = ("fetch", "board", "minimal", "htop", "portrait", "phone", "logo")
 SECTIONS = ("prompt", "logo", "info", "clock", "cpu", "cores", "gpu", "memory", "disks", "network",
             "procs", "swatches", "music", "status", "sound")
 FONTS = ("cascadia", "jetbrains", "fira", "iosevka", "consolas", "system")
-EFFECTS = ("crt", "glow", "flicker", "roll", "chroma", "curve", "noise")
+EFFECTS = ("crt", "glow", "flicker", "roll", "chroma", "curve", "noise", "aero")
 
 # Built-in palettes for when nothing writes theme.json: the six roles termwall uses, taken
 # from each project's published palette (dark variants).
@@ -100,6 +100,7 @@ THEMES = {
     "monokai":      {"bg": "#272822", "accent": "#a6e22e", "secondary": "#f92672", "text": "#f8f8f2", "dim": "#75715e", "faint": "#3e3d32"},
     "amber":        {"bg": "#120d02", "accent": "#ffb000", "secondary": "#cc8c00", "text": "#e0a020", "dim": "#6b4a00", "faint": "#241a04"},
     "phosphor":     {"bg": "#050f07", "accent": "#33ff66", "secondary": "#1fbf4a", "text": "#2fe05a", "dim": "#145c27", "faint": "#0a1f0e"},
+    "vista":        {"bg": "#0a1b26", "accent": "#8fdcff", "secondary": "#7ed36a", "text": "#d3e7f2", "dim": "#5d8196", "faint": "#15303e"},
 }
 
 

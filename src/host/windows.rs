@@ -17,7 +17,6 @@
 use std::cell::RefCell;
 use std::mem::{size_of, zeroed};
 use std::num::NonZeroIsize;
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 use std::sync::Mutex;
@@ -619,56 +618,30 @@ pub fn run(opts: &Options, paths: &Paths) -> i32 {
     0
 }
 
-const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_VALUE: &str = "termwall-host";
-
-/// The command line for the autostart: termwallw (no console window) from this binary's folder.
-pub fn autostart_command(exe_dir: &std::path::Path, opts: &Options) -> String {
-    let w = exe_dir.join("termwallw.exe");
-    let exe = if w.is_file() { w } else { std::env::current_exe().unwrap_or(w) };
-    let mut cmd = format!("\"{}\" host", exe.display());
-    if let Some(n) = opts.monitor {
-        cmd += &format!(" --monitor {n}");
-    }
-    if let Some(d) = &opts.audio_device {
-        cmd += &format!(" --audio-device \"{}\"", d.replace('"', ""));
-    }
-    cmd
-}
-
-/// The autostart entry `termwall host on` wrote, if any.
-pub fn autostart_entry() -> Option<String> {
-    use crate::platform::reg;
-    reg::read(reg::HKCU, RUN_KEY, RUN_VALUE).filter(|s| !s.is_empty())
-}
-
-/// `termwall host on|off`: the Run entry for the logon, and the host itself started or stopped
-/// now. Says what it did, for a terminal or `termwall settings`.
+/// `termwall host on|off`: the start at logon, and the host itself started or stopped now. Says
+/// what it did, for a terminal or `termwall settings`.
 pub fn set_autostart(on: bool, opts: &Options) -> Result<String, String> {
-    use crate::platform::reg;
-    let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf)).unwrap_or_default();
+    use crate::autostart::{self, What};
+    let dir = autostart::exe_dir();
     let stopped = stop_hosts(&dir);
+    let place = autostart::place(What::Host);
     if !on {
-        let had = autostart_entry().is_some();
-        if had && !reg::delete_value(reg::HKCU, RUN_KEY, RUN_VALUE) {
-            return Err("could not remove the autostart entry".into());
+        let had = autostart::turn_off(&place)?;
+        // a host that found no server running was the server too
+        let server = autostart::entries(&autostart::place(What::Server));
+        if stopped > 0 && autostart::active(&server).is_some() && autostart::running(&dir, What::Server).is_empty() {
+            autostart::start(What::Server, "");
         }
-        return Ok(format!("host: off ({stopped} stopped{})", if had { ", autostart removed" } else { "" }));
+        return Ok(format!("host: off ({stopped} stopped{})", if had { ", no longer started at logon" } else { "" }));
     }
-    let cmd = autostart_command(&dir, opts);
-    if !reg::set_string(reg::HKCU, RUN_KEY, RUN_VALUE, &cmd) {
-        return Err("could not write the autostart entry".into());
-    }
-    // started through the shell so it outlives this terminal
-    let started = std::process::Command::new("cmd")
-        .args(["/c", "start", "", "/b"])
-        .raw_arg(&cmd)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .is_ok();
-    Ok(format!("host: on, at every logon: {cmd}{}", if started { "" } else { " (could not start it now)" }))
+    let args = super::autostart_args(opts);
+    let kind = autostart::turn_on(&place, &autostart::windowless(&dir), &args, true)?;
+    let started = autostart::start(What::Host, &args);
+    let how = if kind == autostart::Kind::Task { "" } else { " (through a Run entry: Windows refused the logon task)" };
+    Ok(format!(
+        "host: on, now and at every logon{how}: termwall {args}{}",
+        if started { "" } else { " (could not start it now)" }
+    ))
 }
 
 pub fn autostart(on: bool, opts: &Options) -> i32 {
@@ -684,21 +657,12 @@ pub fn autostart(on: bool, opts: &Options) -> i32 {
     }
 }
 
-/// Stop the hosts running from this folder (termwall or termwallw with `host` as the command).
+/// Stop the hosts running from this folder.
 fn stop_hosts(dir: &std::path::Path) -> usize {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    use sysinfo::{Pid, ProcessesToUpdate, System};
+    let found = crate::autostart::running(dir, crate::autostart::What::Host);
+    let pids: Vec<Pid> = found.into_iter().map(Pid::from_u32).collect();
     let Ok(mut sys) = System::new() else { return 0 };
-    let kind = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always).with_cmd(UpdateKind::Always);
-    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
-    let me = std::process::id();
-    let mut n = 0;
-    for p in sys.processes().values() {
-        let ours = p.exe().is_some_and(|e| e.parent() == Some(dir));
-        let host = p.cmd().get(1).is_some_and(|a| a == "host" || a == "--host");
-        let turning = p.cmd().iter().any(|a| a == "on" || a == "off");
-        if p.pid().as_u32() != me && ours && host && !turning && p.kill() {
-            n += 1;
-        }
-    }
-    n
+    sys.refresh_processes(ProcessesToUpdate::Some(&pids), true);
+    pids.iter().filter(|p| sys.process(**p).is_some_and(|p| p.kill())).count()
 }

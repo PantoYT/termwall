@@ -10,7 +10,7 @@ pub const THEME_KEYS: [&str; 6] = ["bg", "accent", "secondary", "text", "dim", "
 
 /// Built-in palettes for when nothing writes theme.json: the six roles termwall uses, taken
 /// from each project's published palette (dark variants).
-pub const THEMES: [(&str, [&str; 6]); 14] = [
+pub const THEMES: [(&str, [&str; 6]); 15] = [
     ("mint", ["#171717", "#b5f4e7", "#7faca3", "#939fa1", "#4b5252", "#242626"]),
     ("catppuccin", ["#1e1e2e", "#cba6f7", "#89b4fa", "#cdd6f4", "#6c7086", "#313244"]),
     ("gruvbox", ["#282828", "#fabd2f", "#8ec07c", "#ebdbb2", "#928374", "#3c3836"]),
@@ -25,6 +25,7 @@ pub const THEMES: [(&str, [&str; 6]); 14] = [
     ("monokai", ["#272822", "#a6e22e", "#f92672", "#f8f8f2", "#75715e", "#3e3d32"]),
     ("amber", ["#120d02", "#ffb000", "#cc8c00", "#e0a020", "#6b4a00", "#241a04"]),
     ("phosphor", ["#050f07", "#33ff66", "#1fbf4a", "#2fe05a", "#145c27", "#0a1f0e"]),
+    ("vista", ["#0a1b26", "#8fdcff", "#7ed36a", "#d3e7f2", "#5d8196", "#15303e"]), // the page adds its glass and logo (vistaLook)
 ];
 
 pub fn theme_names() -> impl Iterator<Item = &'static str> {

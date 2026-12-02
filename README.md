@@ -2,7 +2,7 @@
 
 A live system-stats wallpaper in the style of [fastfetch](https://github.com/fastfetch-cli/fastfetch):
 system info, per-core CPU, CPU and GPU history, memory, disks, network and top processes,
-refreshed every second. Seven layouts, fourteen built-in themes, all 540 of fastfetch's logos (Linux,
+refreshed every second. Seven layouts and one of your own, fifteen built-in themes, all 540 of fastfetch's logos (Linux,
 macOS, ChromeOS, Windows 95 to 11, the BSDs; or your own picture or GIF) in their own colors, CRT effects, a different look on each monitor, one commented
 settings file, and a palette that can follow your wallpaper.
 
@@ -16,9 +16,11 @@ settings file, and a palette that can follow your wallpaper.
 |---|---|---|
 | ![minimal layout](docs/minimal.png) | ![amber theme, CRT effect](docs/crt.png) | ![portrait layout](docs/portrait.png) |
 
-Fourteen themes:
+Fourteen of the fifteen themes, and the last one, `vista`, with its glass and logo:
 
-![every built-in theme](docs/themes.gif)
+![the built-in themes](docs/themes.gif)
+
+![the vista theme: a glass window over ribbons of light](docs/vista.png)
 
 Layouts, bars, fonts, effects and the other settings:
 
@@ -30,25 +32,39 @@ The pictures come from the demo mode (`index.html?demo`) with made-up stats;
 ## Requirements
 
 - **Windows 10 or 11**, 64-bit.
-- **Something that shows a web page as a wallpaper**: [Lively Wallpaper](https://github.com/rocksdanister/lively)
-  (free, open source: `winget install rocksdanister.LivelyWallpaper`) or
-  [Wallpaper Engine](https://store.steampowered.com/app/431960/) (paid, Steam). termwall is
-  the page; one of these puts it on the desktop.
+- **Something that shows a web page as a wallpaper**: termwall itself
+  ([experimental](#without-wallpaper-engine-or-lively-experimental)), or
+  [Lively Wallpaper](https://github.com/rocksdanister/lively) (free, open source:
+  `winget install rocksdanister.LivelyWallpaper`) or
+  [Wallpaper Engine](https://store.steampowered.com/app/431960/) (paid, Steam).
 - Linux: Wayland compositors with layer-shell (Hyprland, Sway, KDE Plasma, ...), experimental.
   See [Linux](#linux-experimental).
 
 ## Install
 
 Download `termwall-setup-X.Y.Z.exe` from [Releases](https://github.com/PantoYT/termwall/releases)
-and run it. No admin rights, nothing else to install.
+and run it, or `winget install PantoYT.termwall`. No admin rights, nothing else to install.
 
 - Installs to `%LOCALAPPDATA%\Programs\termwall`: one program (`termwall.exe`, and `termwallw.exe`,
   the same without a console window) and the page. Since 3.0 there is no Python in it.
-- Starts the stats server now and at every logon.
+- Starts the stats server now and at every logon (a scheduled task of your user; `termwall
+  autostart off` stops that, `termwall autostart` shows it).
+- Asks whether termwall should be on the desktop by itself, behind the icons. Ticked when you have
+  neither Wallpaper Engine nor Lively, because nothing else would show it then.
 - Adds termwall to Wallpaper Engine (a link in `projects\myprojects`) and to Lively's library,
   whichever you have. In Lively, restart it once to see termwall in the library.
 - Uninstall: Windows' Apps list. It stops the server and removes the autostart and both
   links.
+- winget installs without asking, so it leaves the desktop alone and starts the server at the next
+  logon: `termwall host on` puts termwall on the desktop, `termwall` starts the server now.
+
+### If Windows blocks it
+
+The downloads aren't signed yet ([code signing policy](docs/code-signing-policy.md)). SmartScreen's
+"Windows protected your PC" has "More info" and "Run anyway". Smart App Control, on some new Windows
+11 installs, blocks unsigned programs it doesn't know and has
+[no exception for a single app](https://support.microsoft.com/windows/smart-app-control-faq-285ea03d-fa88-4d56-882e-6698afdb7003):
+there termwall has to wait until its releases are signed.
 
 ### Without Wallpaper Engine or Lively (experimental)
 
@@ -56,18 +72,33 @@ and run it. No admin rights, nothing else to install.
 (`--monitor N` for one, 1 = the main monitor). It brings what Wallpaper Engine gave the page: the music
 for the visualizer (whatever plays on the PC; with a mixer that spreads programs over several
 devices it follows the one that plays) and the track's title. Under a maximized or
-fullscreen window the page freezes: the picture stays, nothing is asked or drawn. `termwall host on` starts it now and at every logon (with the same `--monitor`
-and `--audio-device NAME`, which fixes the visualizer to one playback device), `termwall host
-off` stops it. Windows 11 only so far, tested on one machine. `termwall host --window` shows the
-same in an ordinary window.
+fullscreen window the page freezes: the picture stays, nothing is asked or drawn. `termwall host on`
+starts it now and at every logon (with the same `--monitor` and `--audio-device NAME`, which fixes
+the visualizer to one playback device), `termwall host off` stops it; the installer's checkbox does
+the same. Windows 11 only so far, tested on one machine. `termwall host --window` shows the same in
+an ordinary window.
 
-A winget package is in review; once it's accepted: `winget install PantoYT.termwall`.
+### Updating
 
-**Updating**: `termwall update` looks up the latest release on GitHub, downloads the installer,
+`termwall update` looks up the latest release on GitHub, downloads the installer,
 checks it against the release's SHA-256 and runs it in the background; your `termwall.toml`
 stays. `termwall update --check` only tells you whether there is one, and `termwall version`
-mentions a newer release too. termwall never checks on its own. Running a newer installer by
-hand does the same thing; a git clone updates with `git pull`.
+mentions a newer release too. Running a newer installer by hand does the same thing; a git clone
+updates with `git pull`.
+
+termwall asks GitHub on its own only if you tell it to, with `auto_update` (in `termwall settings`
+under system, or `termwall.toml`):
+
+| `auto_update` | |
+|---|---|
+| `off` | the default: GitHub is asked when you run `termwall update` or `termwall version` |
+| `notify` | asked once a day; the page's status line says when a version is out |
+| `on` | and the installer's copy installs it by itself, never while a game, a video or a presentation is fullscreen. A git clone or a package says so and leaves it to you |
+
+A check that fails is quiet and waits for the next day. **What `on` trusts:** the GitHub account
+termwall is released from. The download is checked against the SHA-256 GitHub gives for it, which
+finds a broken file; it can't find a hijacked account, because the checksum comes from the same
+place. If that is too much, use `notify`.
 
 The installer also puts a `termwall` command on your PATH (in new terminals):
 `termwall settings` (every setting in the terminal), `termwall config` (opens the settings
@@ -81,7 +112,7 @@ the installer, the repo folder otherwise). Both are picked up within a second, w
 reloading the wallpaper.
 
 **The look**: `termwall.toml`. `termwall settings` shows every setting in the terminal, grouped
-(look, logo, colors, sections, music, host): arrows change a value and it is written at once, so
+(look, logo, colors, sections, music, system): arrows change a value and it is written at once, so
 the wallpaper is the preview. Next to each value it says where it comes from (the default,
 `termwall.toml`, livery's `theme.json`, a `[screen.N]` table), and a row livery overrides says
 so, which is the usual reason a change shows nothing. `s` switches between every screen and
@@ -102,7 +133,7 @@ A `termwall.json` from termwall 1.1 is carried over on the first start and renam
 | setting | values | default |
 |---|---|---|
 | `layout` | `fetch` (fastfetch), `board` (boxes, like btop), `htop` (meters and a big process table), `minimal` (the clock and one line), `portrait` (for a monitor on its side), `phone` (big gauges for a phone; `termwall share` picks it when the phone is upright), `logo` (the logo as big as the screen, with user, system and the palette under it), `custom` (your own grid of blocks, see [Your own layout](#your-own-layout)) | `fetch` |
-| `theme` | `auto`, `logo` (the logo's colors over everything: a picture's own with `logo = "image"`, else the shown distro's, also on Windows; `distro` is the same), `mint`, `catppuccin`, `gruvbox`, `nord`, `dracula`, `tokyo-night`, `rose-pine`, `everforest`, `kanagawa`, `solarized`, `one-dark`, `monokai`, `amber`, `phosphor` (`termwall --themes`, or `termwall --theme nord`) | `auto`: livery's palette if it runs, else the logo's colors, else mint |
+| `theme` | `auto`, `logo` (the logo's colors over everything: a picture's own with `logo = "image"`, else the shown distro's, also on Windows; `distro` is the same), `mint`, `catppuccin`, `gruvbox`, `nord`, `dracula`, `tokyo-night`, `rose-pine`, `everforest`, `kanagawa`, `solarized`, `one-dark`, `monokai`, `amber`, `phosphor`, `vista` (with glass, and Vista's logo while `logo` is `auto`) (`termwall --themes`, or `termwall --theme nord`) | `auto`: livery's palette if it runs, else the logo's colors, else mint |
 | `colors` | your own six colors: uncomment the `colors = { bg = "#…", … }` line in `termwall.toml` | |
 | `bars` | `blocks`, `shade`, `dots`, `line` | `blocks` |
 | `hide` | any of `prompt`, `logo`, `info`, `clock`, `cpu`, `cores`, `gpu`, `memory`, `disks`, `network`, `procs`, `swatches`, `music`, `status`, `sound` (`termwall --style hide gpu,procs`; `none` shows all) | nothing |
@@ -119,7 +150,7 @@ A `termwall.json` from termwall 1.1 is carried over on the first start and renam
 | `prompt_color` | `text`, `accent`, `secondary`, `dim`: the color of the command in the prompt line | `text` |
 | `font` | `cascadia` (comes with Windows 11), `jetbrains`, `fira`, `iosevka` (these three come with termwall), `consolas`, `system` (the browser's monospace) | `cascadia` |
 | `scale` | `0.8` to `1.1`: smaller fits more, larger makes everything bigger | `1.0` |
-| `effects` | any mix of `crt` (scanlines and a vignette), `glow` (soft light around text), `flicker` (faint unsteady brightness), `roll` (a slow band rolling down), `chroma` (red/cyan fringes), `curve` (rounded tube corners), `noise` (film grain) | none |
+| `effects` | any mix of `crt` (scanlines and a vignette), `glow` (soft light around text), `flicker` (faint unsteady brightness), `roll` (a slow band rolling down), `chroma` (red/cyan fringes), `curve` (rounded tube corners), `noise` (film grain), `aero` (windows with glass frames over ribbons of light in the theme's colors) | none |
 | `rotate` | minutes between layouts, `0` = off | `0` |
 
 **A logo from a picture**: `termwall logo-from flag.png` turns a picture into `logo.txt`
@@ -262,7 +293,7 @@ and effects. A tap goes full screen.
 
 | problem | what to check |
 |---|---|
-| the wallpaper is empty, "api offline" at the bottom | the stats server isn't running: start it (`termwall-api.vbs`, or log off and on after the installer). Check it with `http://127.0.0.1:9002/health` in a browser: it shows the version and request counters when it runs (`/stats` itself answers `403` in a browser, that's the token below, not an error) |
+| the wallpaper is empty, "api offline" at the bottom | the stats server isn't running: start it (`termwall`; `termwall autostart` shows whether it starts at logon, `termwall-api.vbs` in a clone). Check it with `http://127.0.0.1:9002/health` in a browser: it shows the version and request counters when it runs (`/stats` itself answers `403` in a browser, that's the token below, not an error) |
 | the server won't start: "port 9002 is taken" | another termwall is already running (a manual one next to the installed one?) |
 | GPU shows `n/a` | only NVIDIA cards are read (through `nvidia-smi`); AMD and Intel GPUs show `n/a` |
 | Wallpaper Engine shows an old version after an update | WE plays its own copy of termwall: use the installer, or a junction ([Manual setup](#manual-setup)) |
@@ -286,7 +317,7 @@ the Python version, `termwall_api.py`, which does the same and reads the same fi
 | file | what it is |
 |---|---|
 | `index.html` | the wallpaper: one page, no dependencies |
-| `logos.js` | distro logos (from fastfetch, see [Credits](#credits)) |
+| `logos.js` | the logos (fastfetch's, see [Credits](#credits)) |
 | `src/` | the server and the host in Rust (`termwall.exe`): `nvidia-smi` for an NVIDIA GPU |
 | `termwall_api.py` | the server in Python (psutil), what the Linux package runs |
 | `termwall-api.vbs` | starts the server without a console window (manual setup) |
@@ -364,8 +395,10 @@ Uninstall: delete the shortcut from `shell:startup`, then `python termwall_api.p
 | `--version` | the version |
 
 **Building the installer**: `installer\build.ps1` (needs Inno Setup 6). GitHub Actions builds
-it on every `v*` tag, installs it silently, checks the server answers, uninstalls it and
-publishes the release. `tools\fetch_logos.py` rebuilds `logos.js`.
+it on every `v*` tag, installs, updates and uninstalls it (`installer\test.ps1`: also over an older
+version, and as a user without administrator rights) and publishes the release.
+[docs/signing.md](docs/signing.md) is how a release gets signed. `tools\fetch_logos.py` rebuilds
+`logos.js`.
 
 **Demo mode**: `index.html?demo` (made-up stats, no server) takes the look's settings in the
 URL (`&layout=htop&effects=crt`), a palette (`&bg=…&accent=…`, all six, hex without `#`),
@@ -423,11 +456,19 @@ through makepkg, namcap and pacman to the same screenshot (`bash linux/test/aur.
   affiliated with fastfetch.
 - The Windows logo is fastfetch's `windows_11` shape. `tools/fetch_logos.py` turns fastfetch's
   ANSI colors into hex for a dark background (black becomes a dark grey).
+- `windows-vista` is fastfetch's Windows 7, the same flag, in Vista's colors. Windows and its
+  logos are trademarks of Microsoft, the distros' of their owners; termwall is not affiliated with
+  any of them.
 - Bundled fonts in `fonts/`, unmodified, each under the SIL Open Font License 1.1 (license
   next to it): [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) (Copyright 2020
   The JetBrains Mono Project Authors), [Fira Code](https://github.com/tonsky/FiraCode)
   (Copyright (c) 2014 The Fira Code Project Authors), [Iosevka](https://github.com/be5invis/Iosevka)
   Term (Copyright (c) 2015-2026 Renzhi Li).
+
+## Code signing policy
+
+The downloads are not signed yet. [The policy](docs/code-signing-policy.md): who may sign, what is
+signed, and what termwall sends over the network (nothing unless you ask it to).
 
 ## License
 

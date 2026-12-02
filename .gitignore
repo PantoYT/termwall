@@ -2,6 +2,7 @@ __pycache__/
 .impeccable/
 theme.json
 token.js
+update.json
 termwall.json
 termwall.json.old
 termwall.toml

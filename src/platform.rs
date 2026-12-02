@@ -47,7 +47,8 @@ pub mod reg {
     use windows_sys::Win32::Foundation::ERROR_SUCCESS;
     use windows_sys::Win32::System::Registry::{
         HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_DWORD, REG_EXPAND_SZ, REG_QWORD, REG_SZ,
-        RRF_RT_ANY, RegCloseKey, RegDeleteKeyValueW, RegEnumValueW, RegGetValueW, RegOpenKeyExW, RegSetKeyValueW,
+        RRF_RT_ANY, RRF_RT_REG_BINARY, RegCloseKey, RegDeleteKeyValueW, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
+        RegSetKeyValueW,
     };
 
     pub const HKLM: HKEY = HKEY_LOCAL_MACHINE;
@@ -97,6 +98,43 @@ pub mod reg {
         let (k, n, v) = (wide(subkey), wide(name), wide(value));
         // SAFETY: NUL-terminated strings; the size is the value's bytes with its terminator.
         let rc = unsafe { RegSetKeyValueW(root, k.as_ptr(), n.as_ptr(), REG_SZ, v.as_ptr().cast(), (v.len() * 2) as u32) };
+        rc == ERROR_SUCCESS
+    }
+
+    /// A binary value's bytes. None when missing or of another type.
+    pub fn read_bytes(root: HKEY, subkey: &str, name: &str) -> Option<Vec<u8>> {
+        let (k, n) = (wide(subkey), wide(name));
+        let mut buf = vec![0u8; 256];
+        let mut size = buf.len() as u32;
+        // SAFETY: NUL-terminated strings; buf holds size bytes, which receives the length.
+        let rc = unsafe {
+            RegGetValueW(
+                root,
+                k.as_ptr(),
+                n.as_ptr(),
+                RRF_RT_REG_BINARY,
+                std::ptr::null_mut(),
+                buf.as_mut_ptr().cast(),
+                &mut size,
+            )
+        };
+        (rc == ERROR_SUCCESS).then(|| buf[..size as usize].to_vec())
+    }
+
+    #[cfg(test)]
+    pub fn set_bytes(root: HKEY, subkey: &str, name: &str, value: &[u8]) -> bool {
+        let (k, n) = (wide(subkey), wide(name));
+        // SAFETY: NUL-terminated strings; the size is the slice's.
+        let rc = unsafe {
+            RegSetKeyValueW(
+                root,
+                k.as_ptr(),
+                n.as_ptr(),
+                windows_sys::Win32::System::Registry::REG_BINARY,
+                value.as_ptr().cast(),
+                value.len() as u32,
+            )
+        };
         rc == ERROR_SUCCESS
     }
 
@@ -157,6 +195,40 @@ pub mod reg {
         } else {
             false
         }
+    }
+}
+
+/// The SID of the user this process runs as, "S-1-5-21-...".
+#[cfg(windows)]
+pub fn user_sid() -> Option<String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
+    use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+    use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    // SAFETY: the token handle is closed, the buffer is u64-aligned and as long as stated, and
+    // the string Windows allocates is copied before it is freed.
+    unsafe {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return None;
+        }
+        let mut buf = [0u64; 32];
+        let mut len = 0u32;
+        let size = std::mem::size_of_val(&buf) as u32;
+        let ok = GetTokenInformation(token, TokenUser, buf.as_mut_ptr().cast(), size, &mut len);
+        CloseHandle(token);
+        if ok == 0 {
+            return None;
+        }
+        let user = &*(buf.as_ptr() as *const TOKEN_USER);
+        let mut text: *mut u16 = std::ptr::null_mut();
+        if ConvertSidToStringSidW(user.User.Sid, &mut text) == 0 {
+            return None;
+        }
+        let n = (0..).take_while(|i| *text.add(*i) != 0).count();
+        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
+        LocalFree(text.cast());
+        Some(sid)
     }
 }
 

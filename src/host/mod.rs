@@ -154,14 +154,34 @@ pub fn split_command_line(s: &str) -> Vec<String> {
     out
 }
 
-/// The host's autostart: the command it runs at logon and its options, or None when it is off.
+/// The host's options in a command line that starts it.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn options_in(words: &[String]) -> Option<Options> {
+    let at = words.iter().position(|a| a == "host")? + 1;
+    parse(&words[at..]).ok()
+}
+
+/// The arguments that start the host with these options.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn autostart_args(opts: &Options) -> String {
+    let mut out = "host".to_string();
+    if let Some(n) = opts.monitor {
+        out += &format!(" --monitor {n}");
+    }
+    if let Some(d) = &opts.audio_device {
+        out += &format!(" --audio-device \"{}\"", d.replace('"', ""));
+    }
+    out
+}
+
+/// The host's start at logon: its command and options, or None when it is off.
 pub fn autostart_state() -> Option<(String, Options)> {
     #[cfg(windows)]
     {
-        let cmd = windows::autostart_entry()?;
-        let args = split_command_line(&cmd);
-        let at = args.iter().position(|a| a == "host").map(|i| i + 1).unwrap_or(args.len());
-        let opts = parse(&args[at..]).unwrap_or_default();
+        use crate::autostart::{self, What};
+        let found = autostart::entries(&autostart::place(What::Host));
+        let cmd = autostart::active(&found)?.command.clone();
+        let opts = options_in(&split_command_line(&cmd)).unwrap_or_default();
         Some((cmd, opts))
     }
     #[cfg(not(windows))]
@@ -253,6 +273,8 @@ mod tests {
         let args = split_command_line(s);
         let o = parse(&args[2..]).expect("the options parse");
         assert_eq!((o.monitor, o.audio_device.as_deref()), (Some(2), Some("Sonar - Media")));
+        assert_eq!(options_in(&args).as_ref(), Some(&o));
+        assert_eq!(autostart_args(&o), r#"host --monitor 2 --audio-device "Sonar - Media""#, "and back again");
         assert_eq!(split_command_line(r#"a "" b\"c"#), ["a", "", "b\"c"]);
         assert!(split_command_line("   ").is_empty());
     }

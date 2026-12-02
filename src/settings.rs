@@ -3,6 +3,7 @@
 //! through the same writer as `termwall --style`. No terminal code here (tui.rs draws it), so
 //! all of this is tested without a terminal.
 
+use crate::autostart::{self, Entry};
 use crate::host::{self, Device, Options};
 use crate::logos;
 use crate::paths::Paths;
@@ -30,7 +31,7 @@ impl Group {
             Group::Colors => "colors",
             Group::Sections => "sections",
             Group::Music => "music",
-            Group::Host => "host",
+            Group::Host => "system",
         }
     }
 }
@@ -45,6 +46,7 @@ pub fn group_of(key: &str) -> Option<Group> {
         "theme" | "colors" => Group::Colors,
         "hide" => Group::Sections,
         "visualizer" | "sound_bars" => Group::Music,
+        "auto_update" => Group::Host,
         _ => return None,
     })
 }
@@ -52,6 +54,8 @@ pub fn group_of(key: &str) -> Option<Group> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Row {
     Setting(&'static str),
+    /// the stats server at logon (Windows)
+    Server,
     /// termwall host at logon (Windows)
     Autostart,
     /// which monitor the host covers
@@ -64,7 +68,8 @@ impl Row {
     pub fn label(self) -> &'static str {
         match self {
             Row::Setting(k) => k,
-            Row::Autostart => "autostart",
+            Row::Server => "server start",
+            Row::Autostart => "desktop host",
             Row::Monitor => "monitors",
             Row::AudioDevice => "audio device",
         }
@@ -96,7 +101,7 @@ pub fn rows(g: Group) -> Vec<Row> {
     let mut out: Vec<Row> = keys.into_iter().map(Row::Setting).collect();
     match g {
         Group::Music => out.push(Row::AudioDevice),
-        Group::Host => out.extend([Row::Autostart, Row::Monitor]),
+        Group::Host => out.extend([Row::Server, Row::Autostart, Row::Monitor]),
         _ => {}
     }
     out
@@ -196,6 +201,10 @@ pub fn parse_line(key: &str, text: &str) -> Result<Option<Value>, String> {
     s.check.check(&v).map(Some).ok_or_else(|| format!("{key}: {}", s.check.help()))
 }
 
+fn file_only(key: &str) -> bool {
+    style::setting(key).is_some_and(|s| s.file_only)
+}
+
 /// What a row shows.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct View {
@@ -220,6 +229,8 @@ pub struct Model {
     /// None: the main table (every screen); Some(n): [screen.n]
     pub scope: Option<String>,
     pub monitors: usize,
+    /// what starts the server at logon, switched off or not
+    pub server: Vec<Entry>,
     pub host_entry: Option<String>,
     pub host_opts: Options,
     pub devices: Vec<Device>,
@@ -237,6 +248,34 @@ pub fn monitor_count() -> usize {
     2
 }
 
+fn server_entries() -> Vec<Entry> {
+    #[cfg(windows)]
+    {
+        autostart::entries(&autostart::place(autostart::What::Server))
+    }
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
+/// The stats server at logon, from now on or no more. It isn't stopped: the wallpaper needs it.
+fn set_server(on: bool) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let p = autostart::place(autostart::What::Server);
+        if on {
+            let kind = autostart::turn_on(&p, &autostart::windowless(&autostart::exe_dir()), "", true)?;
+            let how = if kind == autostart::Kind::Task { "a scheduled task" } else { "a Run entry: Windows refused the task" };
+            return Ok(format!("the server starts at logon ({how})"));
+        }
+        autostart::turn_off(&p).map(|_| "the server no longer starts at logon (it keeps running now)".into())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = on;
+        Err("on Linux: systemctl --user enable or disable termwall-api".into())
+    }
+}
+
 impl Model {
     pub fn new(paths: &Paths, with_host: bool) -> Model {
         let _ = style::ensure_config(&paths.style_file);
@@ -250,6 +289,7 @@ impl Model {
             layers: Layers::read(&paths.style_file, &paths.theme_file),
             scope: None,
             monitors: if with_host { monitor_count() } else { 2 },
+            server: if with_host { server_entries() } else { Vec::new() },
             host_entry,
             host_opts,
             devices: if with_host { host::playback_devices(300) } else { Vec::new() },
@@ -307,9 +347,18 @@ impl Model {
     pub fn view(&self, row: Row) -> View {
         match row {
             Row::Setting(key) => self.setting_view(key),
+            Row::Server => {
+                let e = autostart::active(&self.server);
+                View {
+                    value: if e.is_some() { "at logon".into() } else { "by hand".into() },
+                    source: e.or(self.server.first()).map(|e| e.how().to_string()).unwrap_or_else(|| "-".into()),
+                    note: e.map(|e| e.command.clone()),
+                    ..View::default()
+                }
+            }
             Row::Autostart => View {
                 value: if self.host_entry.is_some() { "on".into() } else { "off".into() },
-                source: if self.host_entry.is_some() { "autostart entry".into() } else { "-".into() },
+                source: if self.host_entry.is_some() { "now and at logon".into() } else { "-".into() },
                 note: self.host_entry.clone(),
                 ..View::default()
             },
@@ -328,7 +377,7 @@ impl Model {
     }
 
     fn host_source(&self) -> String {
-        if self.host_entry.is_some() { "autostart entry".into() } else { "applies when the host is on".into() }
+        if self.host_entry.is_some() { "for the desktop host".into() } else { "applies when the host is on".into() }
     }
 
     fn audio_note(&self) -> String {
@@ -350,7 +399,8 @@ impl Model {
     }
 
     fn setting_view(&self, key: &str) -> View {
-        let scope = self.scope.as_deref();
+        // a setting for the whole program is the same whichever screen is being changed
+        let scope = self.scope.as_deref().filter(|_| !file_only(key));
         let (effective, src) = self.layers.value(key, scope);
         let written = match scope {
             None => self.layers.file.get(key).cloned(),
@@ -411,9 +461,10 @@ without that pack (livery termwall look PACK none)"
     /// Says what happened, including when the change won't show.
     pub fn set(&mut self, key: &str, value: Option<Value>) -> Result<String, String> {
         let shown = style::show_value(key, value.as_ref());
-        style::write_value(&self.paths.style_file, self.scope.as_deref(), key, value.clone())?;
+        let scope = self.scope.clone().filter(|_| !file_only(key));
+        style::write_value(&self.paths.style_file, scope.as_deref(), key, value.clone())?;
         self.reload();
-        let place = match &self.scope {
+        let place = match &scope {
             None => "termwall.toml".to_string(),
             Some(n) => format!("[screen.{n}]"),
         };
@@ -435,6 +486,11 @@ without that pack (livery termwall look PACK none)"
                     Some(_) => Ok(format!("{key}: at its end")),
                     None => Err(format!("{key}: Enter to change it")),
                 }
+            }
+            Row::Server => {
+                let r = set_server(autostart::active(&self.server).is_none());
+                self.server = server_entries();
+                r
             }
             Row::Autostart => self.set_host(Some(self.host_entry.is_none()), self.host_opts.clone()),
             Row::Monitor => {
@@ -558,6 +614,12 @@ mod tests {
         m.set("layout", None).unwrap();
         assert!(m.layers.screens.is_empty());
         assert!(!std::fs::read_to_string(&paths.style_file).unwrap().lines().any(|l| l.starts_with("[screen.")));
+
+        // a setting of the whole program goes to the main table whatever screen is picked
+        m.scope = Some("2".into());
+        m.step(Row::Setting("auto_update"), 1).unwrap();
+        assert_eq!((&m.layers.file["auto_update"], m.layers.screens.is_empty()), (&Value::from("notify"), true));
+        assert_eq!(m.view(Row::Setting("auto_update")).source, "termwall.toml");
 
         // a value the spec doesn't accept is refused and nothing is written
         m.scope = None;

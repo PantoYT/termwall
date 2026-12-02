@@ -5,11 +5,13 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::autostart::{self, Entry, Kind};
 use crate::host::{self, Device};
 use crate::integrate::{self, VERSION};
 use crate::paths::Paths;
 use crate::style::{self, Layers};
-use crate::util::{Map, Value};
+use crate::updates::{self, Mode, State};
+use crate::util::{self, Map, Value};
 
 /// The installer's id (installer/termwall.iss AppId), under which Windows keeps its uninstall entry.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -82,10 +84,9 @@ pub struct Facts {
     pub health: Option<Health>,
     /// the installer's copy: its version and folder
     pub installed: Option<(String, PathBuf)>,
-    /// HKCU Run "termwall"
-    pub run_entry: Option<String>,
-    /// the host's autostart command
-    pub host_entry: Option<String>,
+    /// what starts the server and the host at logon, switched off or not
+    pub server_logon: Vec<Entry>,
+    pub host_logon: Vec<Entry>,
     /// logon entries that start the Python server: (where, what)
     pub python_logon: Vec<(String, String)>,
     /// None: not looked at (not Windows)
@@ -99,6 +100,8 @@ pub struct Facts {
     pub livery_overrides: Map,
     /// your own command blocks, when experimental_commands is on
     pub command_blocks: Option<Vec<String>>,
+    /// auto_update, and what GitHub said last (updates.rs)
+    pub updates: Option<(Mode, State)>,
     pub windows: bool,
 }
 
@@ -124,6 +127,32 @@ fn f(part: &'static str, level: Level, text: impl Into<String>, fix: Option<Stri
 
 fn same_dir(a: &Path, b: &Path) -> bool {
     integrate::same_file(a, b) || a.as_os_str().eq_ignore_ascii_case(b.as_os_str())
+}
+
+/// How one of them starts at logon: twice, switched off, from a file that is gone, or fine.
+/// Nothing when nothing starts it.
+fn logon_findings(out: &mut Vec<Finding>, part: &'static str, who: &str, on: &str, entries: &[Entry]) {
+    let Some(e) = autostart::active(entries) else {
+        if let Some(e) = entries.first() {
+            let text = format!("{who} at logon is switched off ({}): {}", e.how(), e.command);
+            out.push(f(part, Level::Note, text, Some(format!("{on} switches it on"))));
+        }
+        return;
+    };
+    let exe = host::split_command_line(&e.command).into_iter().next().unwrap_or_default();
+    if entries.iter().filter(|e| e.enabled).count() > 1 {
+        let text = format!("{who} starts twice at logon: a scheduled task and a Run entry");
+        out.push(f(part, Level::Fail, text, Some(format!("{on} makes it one"))));
+    } else if !Path::new(&exe).is_file() {
+        let text = format!("the {} points at a file that isn't there: {}", e.how(), e.command);
+        out.push(f(part, Level::Fail, text, Some(format!("{on} writes it again, or reinstall termwall"))));
+    } else {
+        out.push(f(part, Level::Ok, format!("{who} starts at logon ({}): {}", e.how(), e.command), None));
+        if e.kind == Kind::Run {
+            let text = "Windows works through the Run entries one by one, so this can be a minute or more after the desktop";
+            out.push(f(part, Level::Note, text, Some(format!("{on} tries the scheduled task, which starts with it"))));
+        }
+    }
 }
 
 /// What the facts mean, in the order they are printed.
@@ -216,27 +245,13 @@ pub fn judge(x: &Facts) -> Vec<Finding> {
 
     // ── what starts at logon
     if x.windows {
-        match &x.run_entry {
-            Some(cmd) => {
-                let exe = host::split_command_line(cmd).into_iter().next().unwrap_or_default();
-                if Path::new(&exe).is_file() {
-                    out.push(f("logon", Level::Ok, format!("the server starts at logon: {cmd}"), None));
-                } else {
-                    out.push(f(
-                        "logon",
-                        Level::Fail,
-                        format!("the logon entry points at a file that isn't there: {cmd}"),
-                        Some("reinstall termwall, or remove the \"termwall\" value under HKCU\\...\\CurrentVersion\\Run".into()),
-                    ));
-                }
-            }
-            None if x.installed.is_some() => out.push(f(
-                "logon",
-                Level::Warn,
-                "the installed termwall does not start at logon (no \"termwall\" Run entry)",
-                Some("reinstall, or add it: termwallw.exe in HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run".into()),
-            )),
-            None => {}
+        let before = out.len();
+        logon_findings(&mut out, "logon", "the server", "termwall autostart on", &x.server_logon);
+        if out.len() == before && x.installed.is_some() {
+            // the host brings its own server, so it is enough by itself
+            let level = if autostart::active(&x.host_logon).is_some() { Level::Note } else { Level::Warn };
+            let (text, fix) = ("the server does not start at logon", "termwall autostart on, unless that is how you want it");
+            out.push(f("logon", level, text, Some(fix.into())));
         }
         for (place, what) in &x.python_logon {
             let level = if x.installed.is_some() { Level::Fail } else { Level::Note };
@@ -257,35 +272,23 @@ pub fn judge(x: &Facts) -> Vec<Finding> {
     // ── the host
     if x.windows {
         let hosts: Vec<&Proc> = x.procs.iter().filter(|p| p.is_host()).collect();
-        match &x.host_entry {
-            Some(cmd) => {
-                out.push(f("host", Level::Ok, format!("termwall host starts at logon: {cmd}"), None));
-                if hosts.is_empty() {
-                    out.push(f(
-                        "host",
-                        Level::Warn,
-                        "termwall host is set to start at logon but isn't running",
-                        Some("termwall host on starts it now".into()),
-                    ));
-                }
-            }
-            None => out.push(f(
-                "host",
-                Level::Note,
-                if hosts.is_empty() {
-                    "termwall host is off (Wallpaper Engine or Lively shows the page)".to_string()
-                } else {
-                    format!("termwall host runs ({}) but doesn't start at logon", hosts[0].shown())
-                },
-                None,
-            )),
+        let before = out.len();
+        logon_findings(&mut out, "host", "termwall host", "termwall host on", &x.host_logon);
+        let on = autostart::active(&x.host_logon).is_some();
+        if on && hosts.is_empty() {
+            let fix = Some("termwall host on starts it now".into());
+            out.push(f("host", Level::Warn, "termwall host is set to start at logon but isn't running", fix));
+        } else if !on && let Some(h) = hosts.first() {
+            out.push(f("host", Level::Note, format!("termwall host runs ({}) but doesn't start at logon", h.shown()), None));
+        } else if out.len() == before {
+            out.push(f("host", Level::Note, "termwall host is off (Wallpaper Engine or Lively shows the page)", None));
         }
         match &x.webview2 {
             None => {}
             Some(Ok(v)) => out.push(f("host", Level::Ok, format!("WebView2 runtime {v}"), None)),
             Some(Err(e)) => out.push(f(
                 "host",
-                if x.host_entry.is_some() { Level::Fail } else { Level::Note },
+                if autostart::active(&x.host_logon).is_some() { Level::Fail } else { Level::Note },
                 format!("no WebView2 runtime ({e}): termwall host can't show the page"),
                 Some("install it from https://developer.microsoft.com/microsoft-edge/webview2/".into()),
             )),
@@ -316,6 +319,18 @@ pub fn judge(x: &Facts) -> Vec<Finding> {
         ));
     }
 
+    if let Some((mode, st)) = &x.updates {
+        let asked = match (util::now_secs() - st.checked) / 3600.0 {
+            _ if st.checked == 0.0 => "not asked yet".to_string(),
+            h if h < 1.0 => "GitHub asked less than an hour ago".to_string(),
+            h => format!("GitHub asked {h:.0} h ago"),
+        };
+        let found = st.newer().map(|v| format!("; termwall {v} is out")).unwrap_or_default();
+        let name = if *mode == Mode::On { "on" } else { "notify" };
+        let tried = if st.tries > 0 && st.newer().is_some() { format!(", tried {} time(s)", st.tries) } else { String::new() };
+        let fix = st.newer().map(|_| "termwall update".to_string());
+        out.push(f("settings", Level::Note, format!("auto_update = {name}: {asked}{found}{tried}"), fix));
+    }
     if let Some(names) = &x.command_blocks {
         out.push(f(
             "settings",
@@ -389,7 +404,7 @@ pub fn judge(x: &Facts) -> Vec<Finding> {
                     ));
                 }
             }
-            if host_runs || x.host_entry.is_some() {
+            if host_runs || autostart::active(&x.host_logon).is_some() {
                 match &x.host_audio {
                     None => out.push(f("music", Level::Ok, "termwall host follows the sound (no --audio-device)", None)),
                     Some(want) => {
@@ -583,10 +598,8 @@ pub fn gather(paths: &Paths) -> Facts {
     screens.extend(layers.screens.keys().map(|k| Some(k.as_str())));
     let visualizer_on =
         screens.iter().any(|s| layers.resolve(*s).get("visualizer").and_then(Value::as_str).is_some_and(|v| v != "off"));
-    let (host_entry, host_audio) = match host::autostart_state() {
-        Some((cmd, o)) => (Some(cmd), o.audio_device),
-        None => (None, None),
-    };
+    let host_audio = host::autostart_state().and_then(|(_, o)| o.audio_device);
+    let update_mode = updates::mode(&paths.style_file);
     let we = integrate::we_projects();
     let mut x = Facts {
         this_exe: std::env::current_exe().ok(),
@@ -594,8 +607,8 @@ pub fn gather(paths: &Paths) -> Facts {
         listener: crate::platform::listener_pid(port),
         procs: processes(),
         health,
-        host_entry,
         host_audio,
+        updates: (update_mode != Mode::Off).then(|| (update_mode, State::read(&updates::state_file(paths)))),
         webview2: cfg!(windows).then(host::webview2_version),
         we_page: we.as_ref().map(|w| w.join("termwall")).filter(|p| p.exists()).map(|p| std::fs::canonicalize(&p).unwrap_or(p)),
         we_audio: we.as_deref().and_then(we_audio_device),
@@ -621,8 +634,8 @@ pub fn gather(paths: &Paths) -> Facts {
             let dir = read(root, "InstallLocation")?;
             Some((v, PathBuf::from(dir.trim_end_matches('\\'))))
         });
-        x.run_entry =
-            reg::read(reg::HKCU, r"Software\Microsoft\Windows\CurrentVersion\Run", "termwall").filter(|s| !s.is_empty());
+        x.server_logon = autostart::entries(&autostart::place(autostart::What::Server));
+        x.host_logon = autostart::entries(&autostart::place(autostart::What::Host));
         x.python_logon = python_logon_entries();
     }
     x.devices = devices.join().unwrap_or_default();
@@ -651,6 +664,10 @@ mod tests {
         Proc { pid, name, exe: Some(exe.into()), cmd }
     }
 
+    fn task(cmd: &str) -> Entry {
+        Entry { kind: Kind::Task, command: cmd.into(), enabled: true }
+    }
+
     fn fails(x: &Facts) -> Vec<String> {
         judge(x).into_iter().filter(|f| f.level == Level::Fail).map(|f| f.text).collect()
     }
@@ -663,7 +680,7 @@ mod tests {
             procs: vec![proc(10, &format!(r"{inst}\termwallw.exe"), &[])],
             health: Some(Health { version: "3.0.2".into(), forbidden: 3, forbidden_later: 3 }),
             installed: Some(("3.0.2".into(), inst.into())),
-            run_entry: Some(format!(r#""{inst}\termwallw.exe""#)),
+            server_logon: vec![task(&format!(r#""{inst}\termwallw.exe""#))],
             webview2: Some(Ok("140.0".into())),
             windows: true,
             ..Facts::default()
@@ -673,7 +690,7 @@ mod tests {
     #[test]
     fn a_healthy_machine_has_no_failures() {
         let x = healthy();
-        // the Run entry's file doesn't exist here, so only that one may fail
+        // the logon task's file doesn't exist here, so only that one may fail
         let f: Vec<String> = fails(&x).into_iter().filter(|t| !t.contains("isn't there")).collect();
         assert!(f.is_empty(), "{f:?}");
         assert!(judge(&x).iter().any(|f| f.level == Level::Ok && f.text.contains("termwall 3.0.2")));
@@ -693,6 +710,26 @@ mod tests {
         let task = judge(&x).into_iter().find(|f| f.text.contains("rice")).expect("the task is named");
         assert_eq!(task.level, Level::Fail);
         assert!(task.fix.unwrap().contains(r#"schtasks /Change /TN "\rice\termwall API" /DISABLE"#));
+    }
+
+    #[test]
+    fn how_it_starts_at_logon() {
+        let exe = std::env::current_exe().unwrap().display().to_string(); // a file that is there
+        let (on, off) = (task(&format!("\"{exe}\"")), Entry { enabled: false, ..task(&format!("\"{exe}\"")) });
+        let run = Entry { kind: Kind::Run, ..on.clone() };
+        let about = |entries: Vec<Entry>| -> Vec<Finding> {
+            let x = Facts { server_logon: entries, ..healthy() };
+            judge(&x).into_iter().filter(|f| f.part == "logon").collect()
+        };
+        assert_eq!(about(vec![on.clone()]).iter().map(|f| f.level).collect::<Vec<_>>(), [Level::Ok]);
+        let r = about(vec![run.clone()]);
+        assert!(r[0].level == Level::Ok && r[1].text.contains("one by one") && r[1].level == Level::Note);
+        let both = about(vec![on.clone(), run.clone()]);
+        assert!(both.len() == 1 && both[0].level == Level::Fail && both[0].text.contains("twice"), "{both:?}");
+        assert_eq!(about(vec![on, Entry { enabled: false, ..run }])[0].level, Level::Ok, "one of them switched off is one");
+        let switched = about(vec![off]);
+        assert!(switched[0].level == Level::Note && switched[0].text.contains("switched off"));
+        assert_eq!(about(vec![])[0].level, Level::Warn);
     }
 
     #[test]
@@ -731,7 +768,7 @@ mod tests {
         // the host fixed to a device that doesn't play
         let mut h = healthy();
         h.visualizer_on = true;
-        h.host_entry = Some("termwallw.exe host --audio-device Gaming".into());
+        h.host_logon = vec![task("termwallw.exe host --audio-device Gaming")];
         h.host_audio = Some("Gaming".into());
         h.devices = vec![
             Device { name: "Sonar - Gaming".into(), default: true, peak: 0.0 },

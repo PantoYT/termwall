@@ -680,6 +680,9 @@ impl App {
                         )));
                     }
                 }
+                Row::Server => text.lines.push(Line::from(
+                    "the stats server Wallpaper Engine's and Lively's page asks (termwall host brings its own when none runs)",
+                )),
                 Row::Autostart => text.lines.push(Line::from(
                     "termwall host shows the page as the desktop background without Wallpaper Engine; on = now and at every logon",
                 )),

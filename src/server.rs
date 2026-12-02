@@ -59,6 +59,13 @@ fn json(code: u16, body: &Map) -> Response {
         .body(serde_json::to_vec(body).unwrap_or_default())
 }
 
+/// The version that is out, for the page's status line (auto_update = "notify").
+fn tell_update(body: &mut Map) {
+    if let Some(v) = crate::updates::available() {
+        body.insert("update".into(), Value::from(v));
+    }
+}
+
 pub fn make_handler(source: Arc<dyn StatsSource>, token: String, paths: Arc<Paths>) -> http::Handler {
     let ok = Arc::new(AtomicU64::new(0));
     let forbidden = Arc::new(AtomicU64::new(0));
@@ -89,6 +96,7 @@ pub fn make_handler(source: Arc<dyn StatsSource>, token: String, paths: Arc<Path
                 body.insert("theme".into(), palette(&st));
                 body.insert("style".into(), Value::Object(st.clone()));
                 body.insert("page".into(), page_version(&paths));
+                tell_update(&mut body);
                 body.extend(logos::page_extras(&st, &paths));
                 ok.fetch_add(1, Ordering::Relaxed);
                 json(200, &body)
@@ -100,6 +108,7 @@ pub fn make_handler(source: Arc<dyn StatsSource>, token: String, paths: Arc<Path
                 body.insert("theme".into(), palette(&st));
                 body.insert("style".into(), Value::Object(st));
                 body.insert("page".into(), page_version(&paths));
+                tell_update(&mut body);
                 // your own blocks (layout custom); only here, on 127.0.0.1: share doesn't send them
                 let own = crate::blocks::outputs();
                 if !own.is_empty() {
@@ -185,6 +194,7 @@ pub fn start(paths: &Paths) -> Result<(std::net::TcpListener, http::Handler), St
         std::thread::spawn(move || share::run_share(source, shared)); // termwall share
     }
     crate::blocks::start(shared.clone()); // your own blocks (layout custom)
+    crate::updates::start(shared.clone()); // auto_update, off unless termwall.toml says otherwise
     Ok((listener, make_handler(source, token, shared)))
 }
 

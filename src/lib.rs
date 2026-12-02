@@ -4,6 +4,9 @@
 //! second, so a request never blocks on the operating system or nvidia-smi. The page
 //! (index.html) is the same one Wallpaper Engine and Lively show.
 
+mod aero;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod autostart;
 mod blocks;
 mod doctor;
 mod gpu;
@@ -24,6 +27,7 @@ mod share;
 mod style;
 mod theme;
 mod tui;
+mod updates;
 mod util;
 
 use std::path::Path;
@@ -34,42 +38,50 @@ use crate::util::Value;
 
 const USAGE: &str = "termwall - a live system-stats wallpaper (github.com/PantoYT/termwall)
 
-  termwall                       run the stats server here (the installer runs it at logon)
-  termwall settings              every setting in the terminal: change one and the wallpaper
-                                 follows; shows where each value comes from (livery, [screen.N])
-  termwall doctor                what runs, what starts at logon, what the visualizer hears;
-                                 exit 1 when something is wrong
-  termwall config                open termwall.toml in an editor: every setting, its choices in
-                                 comments ($EDITOR, else the .toml app, else VS Code, else Notepad)
-  termwall check                 which lines of termwall.toml are wrong, and what livery overrides
-  termwall reset                 every setting back to its default
-  termwall update [--check]      install the latest release (asks GitHub only when you run it)
+  termwall settings              change how it looks and starts: every setting, with the wallpaper
+                                 as the preview and where each value comes from
+  termwall doctor                something is wrong? what runs, what starts at logon, what the
+                                 visualizer hears; exit 1 when something is broken
+  termwall host on|off           the page on the desktop without Wallpaper Engine or Lively, now and
+                                 at every logon (--monitor N for one; termwall host --help)
+  termwall update [--check]      install the latest release (auto_update in the settings can ask
+                                 GitHub by itself; it is off)
   termwall share [off|new-key]   the wallpaper on a phone: a QR code to scan, a read-only server
                                  on your network (no user name, computer name or IP go out)
-  (the other options work without the dashes too: termwall themes, termwall version)
-  termwall --style               every setting, its value and its choices
-  termwall --style KEY VALUE     change one (KEY default: remove it, --style reset: all)
-  termwall --theme NAME          a built-in palette (termwall --themes lists them)
-  termwall logos [WORD...]       the logos (fastfetch's), or those matching: termwall logos mac
-  termwall logos ID              show one in its own colors; termwall --style logo ID uses it
+  termwall autostart [on|off]    the stats server at logon (the installer turns it on)
+  termwall                       run the stats server here
+
+logos
+  termwall logos [WORD...]       fastfetch's logos, or those matching: termwall logos mac
+  termwall logos ID              show one in its own colors
   termwall logo-from PICTURE     a picture (PNG, GIF, JPEG, WebP, BMP) -> logo.txt with $1..$9,
                                  used as logo = \"custom\" with its colors in logo_colors. Options:
                                  --width N (40), --ascii, --colors N (1-9), --keep-bg,
                                  --out FILE (write only that file), --force (overwrite logo.txt)
-  termwall host [--monitor N]    the page as the desktop background, behind the icons, without
-                                 Wallpaper Engine (--window: in a window; --seconds N: quit after)
+
+the settings file (termwall settings writes the same one)
+  termwall config                open termwall.toml in an editor: every setting, its choices in
+                                 comments ($EDITOR, else the .toml app, else VS Code, else Notepad)
+  termwall check                 which lines are wrong, and what livery overrides
+  termwall reset                 every setting back to its default
+
+for scripts and other programs
+  termwall --style               every setting, its value and its choices
+  termwall --style KEY VALUE     change one (KEY default: remove it, --style reset: all)
+  termwall --theme NAME          a built-in palette (termwall --themes lists them)
   termwall palette [COLORS|off]  the palette other programs give termwall (theme.json): six
                                  #rrggbb (bg accent secondary text dim faint), or some as
                                  accent=#rrggbb; off removes it; no argument shows it
-  termwall stats                 one sample as JSON, all of it (for scripts)
-  termwall --once                print one sample
-  termwall --selftest            run the self-test
+  termwall stats                 one sample as JSON, all of it (--once: cut to a screenful)
   termwall --link-we | --unlink-we | --link-lively | --unlink-lively
   termwall --stop                stop this folder's server
-  termwall --version
+  termwall --selftest | --version
 ";
 
-const OPTIONS: [&str; 22] = [
+const OPTIONS: [&str; 25] = [
+    "--aero",
+    "--autostart",
+    "--after-install",
     "--settings",
     "--doctor",
     "--host",
@@ -115,6 +127,8 @@ fn word(arg: &str) -> Option<&'static str> {
         "stats" => "--stats",
         "settings" => "--settings",
         "doctor" => "--doctor",
+        "autostart" => "--autostart",
+        "aero" => "--aero",
         _ => return None,
     })
 }
@@ -379,7 +393,7 @@ pub fn run() {
     }
     let has = |f: &str| args.iter().any(|a| a == f);
     if ["--help", "-h", "/?", "help"].iter().any(|h| has(h)) {
-        println!("{USAGE}");
+        println!("{}", if args.get(1).is_some_and(|a| a == "--host") { host::USAGE } else { USAGE });
         return;
     }
     if let Some(first) = args.get(1).filter(|a| !OPTIONS.contains(&a.as_str())) {
@@ -423,6 +437,12 @@ pub fn run() {
         println!("opening {}", integrate::open_config(p));
         println!("save it and the wallpaper follows within a second; termwall check if something doesn't change");
         0
+    } else if has("--aero") {
+        aero::cmd(p)
+    } else if has("--autostart") {
+        autostart::cmd(&after(&args, "--autostart"))
+    } else if has("--after-install") {
+        autostart::after_install(&after(&args, "--after-install")) // the installer, once the files are in place
     } else if has("--doctor") {
         doctor::cmd_doctor(p)
     } else if has("--settings") {

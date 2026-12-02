@@ -1,6 +1,6 @@
 [package]
 name = "termwall"
-version = "3.1.0"
+version = "3.1.1"
 edition = "2024"
 rust-version = "1.88"
 description = "A live system-stats wallpaper in the style of fastfetch: its own stats server and wallpaper host"
@@ -8,7 +8,7 @@ license = "MIT"
 repository = "https://github.com/PantoYT/termwall"
 readme = "README.md"
 # The Python version and the page live in this folder too; the crate needs only these.
-include = ["/src", "/Cargo.toml", "/Cargo.lock", "/LICENSE", "/README.md"]
+include = ["/src", "/build.rs", "/Cargo.toml", "/Cargo.lock", "/LICENSE", "/README.md"]
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
@@ -24,6 +24,10 @@ socket2 = "0.6"
 # termwall settings (a TUI); crossterm comes with it, re-exported as ratatui::crossterm
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 
+# name and version in the exes' properties; MSVC builds only (build.rs)
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
 [target.'cfg(windows)'.dependencies]
 wry = { version = "0.57", default-features = false, features = ["os-webview"] }
 # the same version wry brings in; COM for WASAPI and WinRT for the media session (windows-sys has neither)
@@ -34,6 +38,8 @@ windows = { version = "0.62", features = [
     "Win32_Media_Audio_Endpoints",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
+    "Win32_System_Ole",
+    "Win32_System_TaskScheduler",
     "Win32_System_Variant",
 ] }
 windows-sys = { version = "0.61", features = [
@@ -43,7 +49,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_HiDpi",
     "Win32_NetworkManagement_IpHelper",
     "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Security_Authorization",
     "Win32_System_Registry",
+    "Win32_System_Threading",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
     "Wdk_System_SystemInformation",

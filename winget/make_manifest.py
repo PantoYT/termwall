@@ -61,11 +61,11 @@ ShortDescription: A live, fastfetch-style system-stats wallpaper for Wallpaper E
 Description: |-
   termwall is a wallpaper that looks like a terminal running fastfetch, live: system info,
   per-core CPU bars, CPU and GPU history, memory, disks, network and top processes, refreshed
-  every second. Seven layouts (fetch, board, minimal, htop, portrait, phone, logo), effects,
+  every second. Seven layouts (fetch, board, minimal, htop, portrait, phone, logo) and your own, effects,
   bundled fonts, per-monitor settings in one commented termwall.toml, and a palette that can
   follow your wallpaper. It runs inside Wallpaper Engine or Lively Wallpaper, or by itself
   (termwall host, experimental); the installer puts in one compiled program and starts the local
-  stats server at logon. termwall update installs newer releases.
+  stats server at logon. termwall settings changes everything in the terminal.
 Moniker: termwall
 Tags:
 - wallpaper
@@ -75,6 +75,11 @@ Tags:
 - lively
 - rice
 ReleaseNotesUrl: {REPO}/releases/tag/v{version}
+InstallationNotes: |-
+  termwall host on     puts it on the desktop by itself, without Wallpaper Engine or Lively
+  termwall settings    changes how it looks
+  In Wallpaper Engine and Lively termwall is in the list; its stats server starts at the next logon
+  (termwall starts it now).
 ManifestType: defaultLocale
 """ + tail,
     }

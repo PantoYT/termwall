@@ -257,12 +257,72 @@ body.fx-noise #fx-noise{display:block;opacity:.07}
 #fx-noise::before{content:"";position:absolute;inset:-100px;animation:fxnoise .6s steps(3) infinite;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 @keyframes fxnoise{0%{transform:translate(0,0)}33%{transform:translate(-60px,35px)}66%{transform:translate(40px,-50px)}}
+/* aero: windows with glass frames over ribbons of light, in the palette's colors. Nothing in it
+   moves: a wallpaper that is always animating costs the GPU always */
+#fx-aero{display:none;position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+body.fx-aero #fx-aero{display:block}
+body.fx-aero:is(.L-logo,.L-minimal) #fx-aero{opacity:.6}  /* the text stands on the light there */
+body.fx-aero .swatches{--dim:var(--dim0)}
+body.fx-aero #stage{z-index:1}
+body.fx-aero{
+  --client:color-mix(in srgb, var(--bg) 84%, transparent);
+  --glass:linear-gradient(115deg, transparent 0 18%, rgba(255,255,255,.16) 18% 23%, transparent 23% 29%, rgba(255,255,255,.10) 29% 46%, transparent 46%),
+          linear-gradient(to bottom, rgba(255,255,255,.50), rgba(255,255,255,.20) 16px, rgba(255,255,255,.09) 17px, rgba(255,255,255,.17) 36px, rgba(255,255,255,.14));
+  --edge:0 0 0 1px rgba(0,0,0,.70), 0 0 0 2px rgba(255,255,255,.20), inset 0 0 0 1px rgba(255,255,255,.55), 0 14px 40px 4px rgba(0,0,0,.55);
+  --dim0:var(--dim);--caption:#f6fbff}
+/* a window: the glass is the box, the client area a darker sheet set into it */
+body.fx-aero :is(#board,#custom) fieldset, body.fx-aero .layout:is(#fetch,#htop,#portrait)::before{
+  border:0;border-radius:8px;box-shadow:var(--edge);
+  background:linear-gradient(var(--client),var(--client)) 8px 36px/calc(100% - 16px) calc(100% - 44px) no-repeat, var(--glass)}
+body.fx-aero :is(#board,#custom) fieldset{position:relative;padding:46px 24px 20px}
+body.fx-aero :is(#board,#custom) fieldset::before{
+  content:"";position:absolute;pointer-events:none;border:1px solid rgba(0,0,0,.55);box-shadow:0 0 0 1px rgba(255,255,255,.28)}
+body.fx-aero :is(#board,#custom) fieldset::before{inset:36px 8px 8px}
+body.fx-aero :is(#board,#custom) legend{float:left;width:100%;height:36px;margin:-46px 0 10px -10px;padding:0;line-height:36px;
+  color:var(--caption);font-size:15px;letter-spacing:.02em;text-shadow:0 0 7px #000, 0 0 12px rgba(0,0,0,.9), 0 1px 1px #000}
+body.fx-aero :is(#board,#custom) legend b{color:inherit}
+body.fx-aero :is(#board,#custom) legend + *{clear:both}
+/* the layouts without boxes are one window, with a title and its three buttons */
+body.fx-aero .layout:is(#fetch,#htop,#portrait)::before{content:"termwall";position:absolute;z-index:-1;inset:22px 60px 34px;
+  padding-left:20px;line-height:36px;font-size:16px;color:var(--caption);text-shadow:0 0 7px #000, 0 0 12px rgba(0,0,0,.9), 0 1px 1px #000}
+body.fx-aero .layout:is(#fetch,#htop,#portrait)::after{content:"";position:absolute;z-index:-1;top:23px;right:72px;width:150px;height:27px;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 27'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.55'/%3E%3Cstop offset='.48' stop-color='%23fff' stop-opacity='.22'/%3E%3Cstop offset='.5' stop-opacity='.28'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='.18'/%3E%3C/linearGradient%3E%3ClinearGradient id='r' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f3b5a4'/%3E%3Cstop offset='.48' stop-color='%23d4614a'/%3E%3Cstop offset='.5' stop-color='%23a8260f'/%3E%3Cstop offset='1' stop-color='%23e8794f'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M.5 0v20a6 6 0 0 0 6 6H90V0z' fill='url(%23g)' stroke='%23000' stroke-opacity='.6'/%3E%3Cpath d='M90 0v26h53.500a6 6 0 0 0 6-6V0z' fill='url(%23r)' stroke='%23000' stroke-opacity='.6'/%3E%3Cpath d='M45 0v26' stroke='%23000' stroke-opacity='.5'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.600'%3E%3Cpath d='M15 18h15M61 8h13v10H61z'/%3E%3Cpath d='M114 8l11 10M125 8l-11 10'/%3E%3C/g%3E%3C/svg%3E") no-repeat}
+body.fx-aero.L-portrait #portrait::before{inset:34px 30px}
+body.fx-aero.L-portrait #portrait::after{top:35px;right:42px}
+body.fx-aero.L-htop #htop{padding-top:78px}
+body.fx-aero.L-fetch #fetch{padding-top:88px}
+body.fx-aero.L-htop #htop::before{inset:22px 48px 26px}
+body.fx-aero.L-htop #htop::after{right:60px}
+body.fx-aero .layout:is(#fetch,#htop,#portrait){--client:color-mix(in srgb, var(--bg) 70%, transparent)}
+body.fx-aero .clock .time svg{filter:drop-shadow(0 2px 4px rgba(0,0,0,.65))}
+/* grey text on the light itself */
+body.fx-aero :is(.who,.status,#logo,#minimal,#custom .plain,#board .head,h3){--dim:color-mix(in srgb, var(--dim0) 35%, var(--grey));text-shadow:0 1px 3px rgba(0,0,0,.9)}
 </style>
 </head>
 <body class="L-fetch">
 <!-- nothing shows until the server has said which layout this screen has (or 1.5 s passed):
      a second monitor set to another layout no longer flashes the default one first -->
 <script>if (!/[?&]demo/.test(location.search)) { document.body.classList.add("wait"); setTimeout(() => document.body.classList.remove("wait"), 1500); }</script>
+<svg id="fx-aero" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>
+  <linearGradient id="al" gradientUnits="userSpaceOnUse" x1="0" x2="1920"><stop offset="0" stop-color="var(--teal)" stop-opacity="0"/><stop offset=".28" stop-color="var(--teal)"/><stop offset=".56" stop-color="#fff"/><stop offset=".8" stop-color="var(--mint)"/><stop offset="1" stop-color="var(--mint)" stop-opacity="0"/></linearGradient>
+  <radialGradient id="ag" cx=".62" cy=".42" r=".75"><stop offset="0" stop-color="var(--mint)" stop-opacity=".34"/><stop offset=".5" stop-color="var(--mint)" stop-opacity=".10"/><stop offset="1" stop-color="var(--mint)" stop-opacity="0"/></radialGradient>
+  <filter id="ab" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="58"/></filter>
+  <filter id="am" x="-10%" y="-40%" width="120%" height="180%"><feGaussianBlur stdDeviation="14"/></filter>
+  <filter id="as" x="-5%" y="-20%" width="110%" height="140%"><feGaussianBlur stdDeviation="1.600"/></filter></defs>
+  <rect width="1920" height="1080" fill="url(#ag)"/><g fill="none">
+  <path d="M-200 1010 C 420 980, 760 700, 1180 560 S 1820 330, 2160 40" stroke="var(--teal)" stroke-width="300" opacity="0.34" filter="url(#ab)"/>
+  <path d="M-200 820 C 380 860, 820 560, 1240 470 S 1800 300, 2160 180" stroke="var(--mint)" stroke-width="220" opacity="0.3" filter="url(#ab)"/>
+  <path d="M-200 1150 C 520 1060, 900 900, 1380 720 S 1900 560, 2160 420" stroke="var(--mint)" stroke-width="260" opacity="0.2" filter="url(#ab)"/>
+  <path d="M-200 640 C 300 720, 700 420, 1100 330 S 1700 130, 2160 -60" stroke="var(--teal)" stroke-width="170" opacity="0.18" filter="url(#ab)"/>
+  <path d="M-200 960 C 420 930, 780 660, 1190 530 S 1820 300, 2160 20" stroke="url(#al)" stroke-width="50" opacity="0.28" filter="url(#am)"/>
+  <path d="M-200 960 C 420 930, 780 660, 1190 530 S 1820 300, 2160 20" stroke="url(#al)" stroke-width="10" opacity="0.55" filter="url(#as)"/>
+  <path d="M-200 905 C 420 900, 800 625, 1200 505 S 1820 290, 2160 90" stroke="url(#al)" stroke-width="25" opacity="0.38" filter="url(#am)"/>
+  <path d="M-200 905 C 420 900, 800 625, 1200 505 S 1820 290, 2160 90" stroke="url(#al)" stroke-width="5" opacity="0.75" filter="url(#as)"/>
+  <path d="M-200 1075 C 480 1000, 840 780, 1280 620 S 1860 440, 2160 260" stroke="url(#al)" stroke-width="20" opacity="0.25" filter="url(#am)"/>
+  <path d="M-200 1075 C 480 1000, 840 780, 1280 620 S 1860 440, 2160 260" stroke="url(#al)" stroke-width="4" opacity="0.5" filter="url(#as)"/>
+  <path d="M-200 790 C 360 830, 800 540, 1220 440 S 1800 270, 2160 150" stroke="url(#al)" stroke-width="35" opacity="0.17" filter="url(#am)"/>
+  <path d="M-200 790 C 360 830, 800 540, 1220 440 S 1800 270, 2160 150" stroke="url(#al)" stroke-width="7" opacity="0.35" filter="url(#as)"/>
+</g></svg>
 <div id="stage">
   <div class="fxl" id="fx-roll"></div><div class="fxl" id="fx-curve"></div><div class="fxl" id="fx-noise"></div>
 
@@ -512,7 +572,7 @@ let style = {layout: "fetch", bars: "blocks", rotate: 0, clock: "24h", seconds: 
 const URLQ = new URLSearchParams(location.search);
 // ?layout=htop&hide=gpu,procs&effects=crt&font=jetbrains&clock=12h... (handy in a browser; wins over the files)
 const URL_STYLE = {};
-for (const k of ["layout", "bars", "clock", "date", "font", "logo", "prompt", "logo_chars", "logo_colors", "visualizer"]) if (URLQ.get(k) !== null) URL_STYLE[k] = URLQ.get(k);
+for (const k of ["theme", "layout", "bars", "clock", "date", "font", "logo", "prompt", "logo_chars", "logo_colors", "visualizer"]) if (URLQ.get(k) !== null) URL_STYLE[k] = URLQ.get(k);
 if (/#/.test(URL_STYLE.logo_colors || "")) URL_STYLE.logo_colors = URL_STYLE.logo_colors.split(",");  // ?logo_colors=%23e05252,%235fb85f
 if (URLQ.get("logo_width")) URL_STYLE.logo_width = Number(URLQ.get("logo_width"));
 for (const k of ["hide", "effects"]) if (URLQ.get(k) !== null) URL_STYLE[k] = URLQ.get(k).split(",").filter(Boolean);
@@ -528,15 +588,22 @@ const FONTS = {
 };
 const SECTIONS = ["prompt", "logo", "info", "clock", "cpu", "cores", "gpu", "memory", "disks", "network",
                   "procs", "swatches", "music", "status", "sound"];
+// theme = "vista" is more than colors: its glass, and Vista's logo unless another one is picked
+function vistaLook(st){
+  if (st.theme !== "vista" || st.colors) return st;
+  const logo = (st.logo || "auto") === "auto" ? "windows-vista" : st.logo;
+  const own = logo === "windows-vista" && (st.logo_colors || "auto") === "auto";
+  return {...st, logo, logo_colors: own ? "own" : st.logo_colors, effects: [...new Set([...(st.effects || []), "aero"])]};
+}
 function applyStyle(st){
   if (!st) return;
-  st = {...style, ...st, ...URL_STYLE};
+  st = vistaLook({...style, colors: undefined, ...st, ...URL_STYLE});
   const key = JSON.stringify(st);
   if (key === styleKey) return;
   styleKey = key; style = st;
   const b = document.body, hidden = new Set(style.hide || []), fx = new Set(style.effects || []);
   for (const sec of SECTIONS) b.classList.toggle("hide-" + sec, hidden.has(sec));
-  for (const e of ["crt", "glow", "flicker", "roll", "chroma", "curve", "noise"]) b.classList.toggle("fx-" + e, fx.has(e));
+  for (const e of ["crt", "glow", "flicker", "roll", "chroma", "curve", "noise", "aero"]) b.classList.toggle("fx-" + e, fx.has(e));
   for (const k of ["blocks", "shade", "dots", "line"]) b.classList.toggle("bars-" + k, (style.bars || "blocks") === k);
   b.classList.toggle("viz-bars", ["bars", "both"].includes(style.visualizer));
   if (!["pulse", "both"].includes(style.visualizer)) vizPulse(0);
@@ -1036,7 +1103,7 @@ async function poll(){
     if (s && s.time) {
       if (checkPage(s)) return;
       applyStyle(s.style); ownTheme = logoTheme(s); serverTheme = s.theme; applyTheme(s.theme); render(s); failures = 0;
-      put("status", `<span class="ok">●</span> ${SHARE ? "termwall share" : "termwall-api · 127.0.0.1:9002"}${SCREEN ? " · screen " + SCREEN : ""} · ${new Date(s.time*1000).toLocaleTimeString("en-GB")}${audioTag()}`); }
+      put("status", `<span class="ok">●</span> ${SHARE ? "termwall share" : "termwall-api · 127.0.0.1:9002"}${SCREEN ? " · screen " + SCREEN : ""} · ${new Date(s.time*1000).toLocaleTimeString("en-GB")}${audioTag()}${updateTag(s)}`); }
   } catch (e) {
     failures++;
     put("status", `<span class="bad">●</span> api offline · start <span class="g">termwall</span>` + (failures > 1 ? ` <span class="d">(${failures})</span>` : ""));
@@ -1239,6 +1306,10 @@ function eqFrame(now){
   drawEq();
 }
 requestAnimationFrame(eqFrame);
+// auto_update = "notify": a newer version is out
+function updateTag(s){
+  return s.update ? ` · <span class="k">termwall ${esc(s.update)} is out</span> <span class="d">(termwall update)</span>` : "";
+}
 // for the status line: is the music getting here at all? (with the visualizer on)
 function audioTag(){
   if (!style.visualizer || style.visualizer === "off") return "";

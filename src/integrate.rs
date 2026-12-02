@@ -268,7 +268,7 @@ pub fn version_tuple(v: &str) -> Vec<u64> {
     if out.is_empty() { vec![0] } else { out }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Installer {
     pub name: String,
     pub url: Option<String>,
@@ -361,56 +361,46 @@ pub fn cmd_update(args: &[String], paths: &Paths) -> i32 {
         );
         return 0;
     }
-    let asset = pick_installer(&rel);
+    let asset = pick_installer(&rel).filter(|a| a.url.is_some());
     let (Some(asset), true, "installer") = (asset, cfg!(windows), kind) else {
         println!("download it from {RELEASES_PAGE}");
         return 0;
     };
-    let Some(url) = asset.url.clone() else {
-        println!("download it from {RELEASES_PAGE}");
-        return 0;
-    };
+    if let Err(e) = download_and_install(&asset, &|line| println!("{line}")) {
+        println!("{e}");
+        return 1;
+    }
+    println!("installing {tag} in the background; the wallpaper comes back in about half a minute. Your settings stay.");
+    0
+}
+
+/// Fetch a release's installer, hold it against GitHub's size and checksum, and start it
+/// silently. `termwall update` and auto_update = "on".
+pub fn download_and_install(asset: &Installer, say: &dyn Fn(String)) -> Result<(), String> {
+    let url = asset.url.clone().ok_or_else(|| format!("download it from {RELEASES_PAGE}"))?;
     let dest = std::env::temp_dir().join(&asset.name);
-    println!("downloading {} ({:.1} MB)", asset.name, asset.size.unwrap_or(0) as f64 / 1e6);
-    let curl = match curl() {
-        Ok(c) => c,
-        Err(e) => {
-            println!("download failed: {e}");
-            return 1;
-        }
-    };
-    let mut cmd = Command::new(curl);
+    say(format!("downloading {} ({:.1} MB)", asset.name, asset.size.unwrap_or(0) as f64 / 1e6));
+    let mut cmd = Command::new(curl().map_err(|e| format!("download failed: {e}"))?);
     cmd.args(["-fL", "--max-time", "600", "-H", &format!("User-Agent: termwall/{VERSION}"), "-o"]).arg(&dest).arg(&url);
     match util::hide_window(&mut cmd).output() {
         Ok(o) if o.status.success() => {}
-        Ok(o) => {
-            println!("download failed: {}", String::from_utf8_lossy(&o.stderr).trim());
-            return 1;
-        }
-        Err(e) => {
-            println!("download failed: {e}");
-            return 1;
-        }
+        Ok(o) => return Err(format!("download failed: {}", String::from_utf8_lossy(&o.stderr).trim())),
+        Err(e) => return Err(format!("download failed: {e}")),
     }
-    let Ok(data) = fs::read(&dest) else {
-        println!("download failed: {} can't be read", dest.display());
-        return 1;
-    };
+    let data = fs::read(&dest).map_err(|_| format!("download failed: {} can't be read", dest.display()))?;
     if asset.size.is_some_and(|s| s != data.len() as u64) {
-        println!("download incomplete; nothing installed");
-        return 1;
+        return Err("download incomplete; nothing installed".into());
     }
     if let Some(want) = &asset.sha256 {
         use sha2::{Digest, Sha256};
         let got: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
         if &got != want {
             let _ = fs::remove_file(&dest);
-            println!("the download doesn't match the release's checksum; nothing installed");
-            return 1;
+            return Err("the download doesn't match the release's checksum; nothing installed".into());
         }
     }
-    // The installer replaces this binary, so it runs on its own after we exit; it stops the
-    // server, keeps termwall.toml and starts the new server when it's done.
+    // The installer replaces this binary, so it runs on its own after we exit; it stops what runs
+    // from here, keeps termwall.toml and starts the new version when it's done.
     let mut cmd = Command::new(&dest);
     cmd.args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]);
     #[cfg(windows)]
@@ -418,12 +408,7 @@ pub fn cmd_update(args: &[String], paths: &Paths) -> i32 {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0000_0008 | 0x0000_0200); // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     }
-    if let Err(e) = cmd.spawn() {
-        println!("could not start the installer: {e}");
-        return 1;
-    }
-    println!("installing {tag} in the background; the wallpaper comes back in about half a minute. Your settings stay.");
-    0
+    cmd.spawn().map(|_| ()).map_err(|e| format!("could not start the installer: {e}"))
 }
 
 // ─── termwall config: the editor ────────────────────────────────────────────
