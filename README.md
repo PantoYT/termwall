@@ -467,8 +467,10 @@ through makepkg, namcap and pacman to the same screenshot (`bash linux/test/aur.
 
 ## Code signing policy
 
-The downloads are not signed yet. [The policy](docs/code-signing-policy.md): who may sign, what is
-signed, and what termwall sends over the network (nothing unless you ask it to).
+The downloads are not signed yet. The plan is to use the SignPath Foundation for it: free code
+signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org). [The policy](docs/code-signing-policy.md): who may sign,
+what is signed, and what termwall sends over the network (nothing unless you ask it to).
 
 ## License
 
