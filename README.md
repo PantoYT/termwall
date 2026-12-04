@@ -396,7 +396,9 @@ Uninstall: delete the shortcut from `shell:startup`, then `python termwall_api.p
 
 **Building the installer**: `installer\build.ps1` (needs Inno Setup 6). GitHub Actions builds
 it on every `v*` tag, installs, updates and uninstalls it (`installer\test.ps1`: also over an older
-version, and as a user without administrator rights) and publishes the release.
+version, and as a user without administrator rights; `installer\test-bare.ps1`: on a Windows without
+the Visual C++ runtime) and publishes the release. `tools\check_imports.py` fails a build that needs a
+DLL Windows doesn't have.
 [docs/signing.md](docs/signing.md) is how a release gets signed. `tools\fetch_logos.py` rebuilds
 `logos.js`.
 

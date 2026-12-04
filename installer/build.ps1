@@ -1,5 +1,6 @@
 # Builds build\termwall-setup-<version>.exe: termwall.exe and termwallw.exe (cargo, release) with
-# the page, packed by Inno Setup. Runs locally (Rust and Inno Setup installed) and in GitHub Actions.
+# the page, packed by Inno Setup. Runs locally (Rust, Python and Inno Setup installed) and in GitHub
+# Actions.
 #
 #     powershell -ExecutionPolicy Bypass -File installer\build.ps1
 #
@@ -64,6 +65,10 @@ if ($Step -ne 'pack') {
     & (Join-Path $stage 'termwall.exe') --selftest
     if ($LASTEXITCODE -ne 0) { throw 'selftest failed in the staged program' }
     Remove-Item (Join-Path $stage 'selftest-tmp') -Recurse -Force -ErrorAction SilentlyContinue
+
+    # and not only here: nothing it needs may be missing on a fresh Windows
+    python (Join-Path $root 'tools\check_imports.py') (Join-Path $stage 'termwall.exe') (Join-Path $stage 'termwallw.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'a staged program needs a DLL that Windows does not have' }
 }
 
 if ($Step -eq 'unsigned') {

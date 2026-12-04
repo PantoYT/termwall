@@ -411,6 +411,15 @@ task's process).
 
 Signing: docs/signing.md.
 
+## 3.1.2: the C runtime
+
+3.0.0 to 3.1.1 were linked against `VCRUNTIME140.dll` (MSVC's default), which a fresh Windows doesn't
+have. Reproduced on 2026-12-04 on a GitHub runner with the runtime moved out of System32: the silent
+install of 3.1.1 hangs at "termwall.exe - System Error", because every `[Run]` step waits for a program
+that can't start. winget's validation of 3.0.2 and 3.1.1 ended the same way after two hours. Now
+`crt-static` (`.cargo/config.toml`); wry's WebView2 loader is static too, so the programs import only
+what Windows has.
+
 ## Phase 3: Linux host
 
 `gtk4` + `webkit6` + `gtk4-layer-shell`, the same as `linux/termwall-layer.py` with the same

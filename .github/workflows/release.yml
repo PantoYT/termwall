@@ -124,6 +124,10 @@ jobs:
         run: |
           if ($env:SIGN -eq 'true') { ./installer/test.ps1 -Signed } else { ./installer/test.ps1 }
 
+      - name: And on a Windows without the Visual C++ runtime
+        shell: pwsh
+        run: ./installer/test-bare.ps1
+
       - uses: actions/upload-artifact@v4
         with:
           name: termwall-setup
