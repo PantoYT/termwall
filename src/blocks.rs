@@ -388,10 +388,11 @@ text = \"hi\"
         assert_eq!((text.as_str(), err), ("hello", false));
         let (_, err) = run_command("exit 3", &dir, TIMEOUT);
         assert!(err, "a failing command is shown as failed");
-        let slow = if cfg!(windows) { "ping -n 6 127.0.0.1 >nul" } else { "sleep 5" };
+        // 30 s if nothing stops it; the margin is for slow machines (CI), not for the command
+        let slow = if cfg!(windows) { "ping -n 31 127.0.0.1 >nul" } else { "sleep 30" };
         let t = Instant::now();
         let (text, err) = run_command(slow, &dir, Duration::from_secs(1));
-        assert!(err && text.contains("stopped after 1 s") && t.elapsed() < Duration::from_secs(4), "{text}");
+        assert!(err && text.contains("stopped after 1 s") && t.elapsed() < Duration::from_secs(15), "{text}");
     }
 
     #[test]
